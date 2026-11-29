@@ -19,9 +19,9 @@ type Channel struct {
 	Topic 		string      		 `gorm:"type:text" json:"topic"`
 	Type  		ChannelType 		 `gorm:"type:varchar(50);default:'PUBLIC';not null" json:"type"`
 	WorkspaceID uuid.UUID 			 `gorm:"type:uuid;not null;uniqueIndex:idx_workspace_channel_name" json:"workspace_id"`
-	Workspace   Workspace 			 `gorm:"constraint:OnDelete:CASCADE;" json:"workspace,omitempty"`
+	Workspace   *Workspace 			 `gorm:"constraint:OnDelete:CASCADE;" json:"workspace,omitempty"`
 	CreatorID   uuid.UUID            `gorm:"type:uuid;not null" json:"creator_id"`
-	Creator     User      			 `gorm:"foreignKey:CreatorID;constraint:OnDelete:CASCADE;" json:"creator,omitempty"`
+	Creator     *User      			 `gorm:"foreignKey:CreatorID;constraint:OnDelete:CASCADE;" json:"creator,omitempty"`
 	Members 	[]User 				 `gorm:"many2many:channel_members;" json:"members,omitempty"`	
 	CreatedAt 	time.Time      		 `json:"created_at"`
 	UpdatedAt 	time.Time      		 `json:"updated_at"`
