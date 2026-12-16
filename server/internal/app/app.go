@@ -6,12 +6,14 @@ import (
 	"time"
 
 	"server/internal/apperr"
+	"server/internal/apputil"
 	"server/internal/dto"
 	"server/internal/handlers"
 	"server/internal/middleware"
 	"server/internal/models"
 	"server/internal/repository"
 	"server/internal/service"
+	"server/internal/websocket"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/postgres"
@@ -26,6 +28,8 @@ type Config struct {
 
 func Run(cfg *Config) {
 	db := initDB(cfg.DatabaseURL)
+	wsHub := websocket.NewHub()
+	go wsHub.Run()
 
 	authRepo := repository.NewAuthRepository(db)
 	authSrv := service.NewAuthService(authRepo)
@@ -47,17 +51,24 @@ func Run(cfg *Config) {
 	workspaceSrv := service.NewWorkspaceService(db, workspaceRepo, channelRepo, authRepo, workspaceMemberRepo)
 	workspaceHandler := handlers.NewWorkspaceHandler(workspaceSrv)
 
+	messageRepo := repository.NewMessageRepository()
+	messageSrv := service.NewMessageService(db, messageRepo, channelRepo, wsHub)
+	messageHandler := handlers.NewMessageHandler(messageSrv)
+
+
+
 	r := gin.Default()
 	r.NoRoute(func(c *gin.Context) {
 		dto.RespondError(c, apperr.NotFound("NOT_FOUND", "The requested endpoint does not exist"))
 	})
 	setupCORS(r)
-	setupRoutes(r, authHandler, userHandler, workspaceHandler, channelHandler, workspaceMemberHandler)
+	setupRoutes(r, authHandler, userHandler, workspaceHandler, channelHandler, workspaceMemberHandler, messageHandler,wsHub)
 
 	log.Printf("Synapse API server running live on port %s 🚀", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Server failed to start: %v", err)
 	}
+
 }
 
 func initDB(dsn string) *gorm.DB {
@@ -82,7 +93,7 @@ func initDB(dsn string) *gorm.DB {
 	log.Println("Database connection pool configured successfully.")
 
 	log.Println("Running database migrations...")
-	if err := db.AutoMigrate(&models.User{}, &models.RefreshToken{}, &models.Workspace{}, &models.WorkspaceMember{}, &models.Channel{}, &models.ChannelMember{}, &models.WorkspaceInvitation{}); err != nil {
+	if err := db.AutoMigrate(&models.User{}, &models.RefreshToken{}, &models.Workspace{}, &models.WorkspaceMember{}, &models.Channel{}, &models.ChannelMember{}, &models.WorkspaceInvitation{}, &models.Message{}); err != nil {
 		log.Fatalf("Migration failed: %v", err)
 	}
 
@@ -104,7 +115,7 @@ func setupCORS(r *gin.Engine) {
 	})
 }
 
-func setupRoutes(r *gin.Engine, auth *handlers.AuthHandler, user *handlers.UserHandler, workspace *handlers.WorkspaceHandler, channel *handlers.ChannelHandler, workspaceMember *handlers.WorkspaceMemberHandler) {
+func setupRoutes(r *gin.Engine, auth *handlers.AuthHandler, user *handlers.UserHandler, workspace *handlers.WorkspaceHandler, channel *handlers.ChannelHandler, workspaceMember *handlers.WorkspaceMemberHandler, message *handlers.MessageHandler,wsHub *websocket.Hub) {
 	v1 := r.Group("/api/v1")
 
 	publicAuth := v1.Group("/auth")
@@ -127,7 +138,7 @@ func setupRoutes(r *gin.Engine, auth *handlers.AuthHandler, user *handlers.UserH
 	protectedWorkspace.Use(middleware.AuthRequired())
 	{
 		protectedWorkspace.POST("", workspace.HandleCreateWorkspace)
-		protectedWorkspace.PUT("/:workspaceId",workspace.UpdateWorkspace)
+		protectedWorkspace.PUT("/:workspaceId", workspace.UpdateWorkspace)
 
 		protectedWorkspace.POST("/:workspaceId/members", workspace.HandleAddMember)
 		protectedWorkspace.POST("/:workspaceId/invitations", workspace.HandleSendInvitation)
@@ -137,14 +148,28 @@ func setupRoutes(r *gin.Engine, auth *handlers.AuthHandler, user *handlers.UserH
 		protectedWorkspace.DELETE("/:workspaceId/members/:userId", workspaceMember.HandleRemoveMemberFromWorkspace)
 
 		protectedWorkspace.GET("", workspace.HandleGetUserWorkspaces)
-		protectedWorkspace.GET("/:id", workspace.GetWorkspaceById)
+		protectedWorkspace.GET("/:workspaceId", workspace.GetWorkspaceById)
+
+		protectedWorkspace.POST("/:workspaceId/channels", channel.HandleCreateChannel)
+		protectedWorkspace.GET("/:workspaceId/channels", channel.HandleGetWorkspaceChannels)
 	}
 
-	protectedChannel := v1.Group("/channels")
-	protectedChannel.Use(middleware.AuthRequired())
+	channels := v1.Group("/channels", middleware.AuthRequired())
 	{
-		protectedChannel.POST("/:workspaceId", channel.HandleCreateChannel)
-		protectedChannel.GET("/:workspaceId", channel.HandleGetWorkspaceChannels)
+		channels.GET("/:channelId/messages", message.HandleGetChannelMessages)
+		channels.POST("/:channelId/messages", message.HandleSendMessage)
+
+		channels.GET("/:channelId/ws", func(c *gin.Context) {
+			channelID := c.Param("channelId")
+
+			userIDUUID, err := apputil.GetUserID(c)
+			if err != nil {
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized request"})
+				return
+			}
+
+			websocket.ServeWs(wsHub, c.Writer, c.Request, userIDUUID.String(), channelID)
+		})
 	}
 
 }
