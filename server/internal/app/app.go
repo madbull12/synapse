@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"server/internal/apperr"
-	"server/internal/apputil"
 	"server/internal/dto"
 	"server/internal/handlers"
 	"server/internal/middleware"
@@ -55,14 +54,12 @@ func Run(cfg *Config) {
 	messageSrv := service.NewMessageService(db, messageRepo, channelRepo, wsHub)
 	messageHandler := handlers.NewMessageHandler(messageSrv)
 
-
-
 	r := gin.Default()
 	r.NoRoute(func(c *gin.Context) {
 		dto.RespondError(c, apperr.NotFound("NOT_FOUND", "The requested endpoint does not exist"))
 	})
 	setupCORS(r)
-	setupRoutes(r, authHandler, userHandler, workspaceHandler, channelHandler, workspaceMemberHandler, messageHandler,wsHub)
+	setupRoutes(r, authHandler, userHandler, workspaceHandler, channelHandler, workspaceMemberHandler, messageHandler, wsHub)
 
 	log.Printf("Synapse API server running live on port %s 🚀", cfg.Port)
 	if err := r.Run(":" + cfg.Port); err != nil {
@@ -115,7 +112,7 @@ func setupCORS(r *gin.Engine) {
 	})
 }
 
-func setupRoutes(r *gin.Engine, auth *handlers.AuthHandler, user *handlers.UserHandler, workspace *handlers.WorkspaceHandler, channel *handlers.ChannelHandler, workspaceMember *handlers.WorkspaceMemberHandler, message *handlers.MessageHandler,wsHub *websocket.Hub) {
+func setupRoutes(r *gin.Engine, auth *handlers.AuthHandler, user *handlers.UserHandler, workspace *handlers.WorkspaceHandler, channel *handlers.ChannelHandler, workspaceMember *handlers.WorkspaceMemberHandler, message *handlers.MessageHandler, wsHub *websocket.Hub) {
 	v1 := r.Group("/api/v1")
 
 	publicAuth := v1.Group("/auth")
@@ -159,17 +156,7 @@ func setupRoutes(r *gin.Engine, auth *handlers.AuthHandler, user *handlers.UserH
 		channels.GET("/:channelId/messages", message.HandleGetChannelMessages)
 		channels.POST("/:channelId/messages", message.HandleSendMessage)
 
-		channels.GET("/:channelId/ws", func(c *gin.Context) {
-			channelID := c.Param("channelId")
-
-			userIDUUID, err := apputil.GetUserID(c)
-			if err != nil {
-				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized request"})
-				return
-			}
-
-			websocket.ServeWs(wsHub, c.Writer, c.Request, userIDUUID.String(), channelID)
-		})
+		channels.GET("/:channelId/ws", message.ChannelSocket(wsHub))
 	}
 
 }

@@ -6,6 +6,7 @@ import (
 	"server/internal/apputil"
 	"server/internal/dto"
 	"server/internal/service"
+	"server/internal/websocket"
 	"strconv"
 	"time"
 
@@ -20,6 +21,26 @@ type MessageHandler struct {
 func NewMessageHandler(messageService service.MessageService) *MessageHandler {
 	return &MessageHandler{
 		messageService: messageService,
+	}
+}
+
+func (h *MessageHandler) ChannelSocket(hub *websocket.Hub) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, err := apputil.GetUserID(c)
+		if err != nil {
+			dto.RespondError(c, err)
+			return
+		}
+		channelID, err := uuid.Parse(c.Param("channelId"))
+		if err != nil {
+			dto.RespondError(c, apperr.BadRequest("INVALID_ID", "Invalid channel ID format"))
+			return
+		}
+		if err := h.messageService.RequireChannelAccess(c.Request.Context(), channelID, userID); err != nil {
+			dto.RespondError(c, err)
+			return
+		}
+		websocket.ServeWs(hub, c.Writer, c.Request, userID.String(), channelID.String())
 	}
 }
 

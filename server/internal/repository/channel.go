@@ -35,7 +35,10 @@ func (r *channelRepository) IsUserInChannel(ctx context.Context, channelId uuid.
 	var count int64
 	err := r.db.WithContext(ctx).
 		Table("channel_members").
-		Where("channel_id = ? AND user_id = ?", channelId, userId).
+		Joins("JOIN channels c ON c.id = channel_members.channel_id").
+		Joins("JOIN workspaces w ON w.id = c.workspace_id AND w.deleted_at IS NULL").
+		Joins("JOIN workspace_members wm ON wm.workspace_id = w.id AND wm.user_id = channel_members.user_id AND wm.deleted_at IS NULL").
+		Where("channel_members.channel_id = ? AND channel_members.user_id = ?", channelId, userId).
 		Count(&count).Error
 
 	if err != nil {
