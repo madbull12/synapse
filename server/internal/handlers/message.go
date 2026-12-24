@@ -36,11 +36,13 @@ func (h *MessageHandler) ChannelSocket(hub *websocket.Hub) gin.HandlerFunc {
 			dto.RespondError(c, apperr.BadRequest("INVALID_ID", "Invalid channel ID format"))
 			return
 		}
+		client := hub.BeginJoin(userID.String(), channelID.String())
+		defer client.CancelJoin()
 		if err := h.messageService.RequireChannelAccess(c.Request.Context(), channelID, userID); err != nil {
 			dto.RespondError(c, err)
 			return
 		}
-		websocket.ServeWs(hub, c.Writer, c.Request, userID.String(), channelID.String())
+		client.ServeWs(c.Writer, c.Request)
 	}
 }
 

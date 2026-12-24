@@ -45,15 +45,17 @@ func TestChannelSocket(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			hub := websocket.NewHub()
-			hub.Register = make(chan *websocket.Client, 1)
-			hub.Unregister = make(chan *websocket.Client, 1)
+			done := make(chan struct{})
+
 			repo := socketMembership{channelID: channel, userID: member, err: tc.lookupErr}
 			handler := NewMessageHandler(service.NewMessageService(nil, nil, repo, hub))
 			router := gin.New()
 			router.GET("/:channelId/ws", func(c *gin.Context) {
+				defer close(done)
 				if tc.user != uuid.Nil {
 					c.Set("userID", tc.user)
 				}
+				c.Next()
 			}, handler.ChannelSocket(hub))
 			server := httptest.NewServer(router)
 			defer server.Close()
@@ -68,8 +70,15 @@ func TestChannelSocket(t *testing.T) {
 			if resp.StatusCode != tc.status {
 				t.Fatalf("got %d, want %d", resp.StatusCode, tc.status)
 			}
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("handler timeout")
+			}
+			hub.Mu.Lock()
+			defer hub.Mu.Unlock()
 			if tc.status != http.StatusSwitchingProtocols {
-				if conn != nil || len(hub.Register) != 0 {
+				if conn != nil || len(hub.Rooms) != 0 {
 					t.Fatal("unauthorized connection")
 				}
 				return
@@ -77,14 +86,14 @@ func TestChannelSocket(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			select {
-			case client := <-hub.Register:
-				defer close(client.Send)
-				if client.ChannelID != channel.String() || client.UserID != member.String() {
-					t.Fatal("incorrect room or identity")
-				}
-			case <-time.After(2 * time.Second):
+			room := hub.Rooms[channel.String()]
+			if len(room) != 1 {
 				t.Fatal("missing registration")
+			}
+			for client := range room {
+				if client.UserID != member.String() {
+					t.Fatal("incorrect identity")
+				}
 			}
 		})
 	}

@@ -39,7 +39,7 @@ func Run(cfg *Config) {
 	userHandler := handlers.NewUserHandler(userSrv)
 
 	workspaceMemberRepo := repository.NewWorkspaceMemberRepository(db)
-	workspaceMemberSrv := service.NewWorkspaceMemberService(workspaceMemberRepo)
+	workspaceMemberSrv := service.NewWorkspaceMemberService(workspaceMemberRepo, wsHub)
 	workspaceMemberHandler := handlers.NewWorkspaceMemberHandler(workspaceMemberSrv)
 
 	channelRepo := repository.NewChannelRepository(db)

@@ -19,13 +19,13 @@ var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
 	CheckOrigin: func(r *http.Request) bool {
-		return true 
+		return true
 	},
 }
 
 func (c *Client) ReadPump() {
 	defer func() {
-		c.Hub.Unregister <- c
+		c.Hub.unregister(c)
 		c.Conn.Close()
 	}()
 
@@ -88,23 +88,18 @@ func (c *Client) WritePump() {
 	}
 }
 
-func ServeWs(hub *Hub, w http.ResponseWriter, r *http.Request, userID string, channelID string) {
+func (c *Client) ServeWs(w http.ResponseWriter, r *http.Request) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("Failed to upgrade websocket: %v", err)
 		return
 	}
-
-	client := &Client{
-		Hub:       hub,
-		Conn:      conn,
-		Send:      make(chan []byte, 256),
-		UserID:    userID,
-		ChannelID: channelID,
+	c.Conn = conn
+	c.Send = make(chan []byte, 256)
+	if !c.Hub.register(c) {
+		conn.Close()
+		return
 	}
-
-	client.Hub.Register <- client
-
-	go client.WritePump()
-	go client.ReadPump()
+	go c.WritePump()
+	go c.ReadPump()
 }

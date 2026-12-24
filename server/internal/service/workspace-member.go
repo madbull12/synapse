@@ -12,37 +12,35 @@ type WorkspaceMemberService interface {
 	RemoveMemberFromWorkspace(ctx context.Context, actorID uuid.UUID, workspaceId uuid.UUID, userID uuid.UUID) error
 }
 
-type workspaceMemberService struct {
-	workspaceMemberRepository repository.WorkspaceMemberRepository
+type ChannelRevoker interface {
+	RevokeChannels(userID uuid.UUID, channelIDs []uuid.UUID)
 }
 
-func NewWorkspaceMemberService(repo repository.WorkspaceMemberRepository) WorkspaceMemberService {
-	return &workspaceMemberService{
-		workspaceMemberRepository: repo,
-	}
+type workspaceMemberService struct {
+	repo    repository.WorkspaceMemberRepository
+	sockets ChannelRevoker
 }
-func (s *workspaceMemberService) RemoveMemberFromWorkspace(ctx context.Context, actorID uuid.UUID, workspaceId uuid.UUID, userId uuid.UUID) error {
-	if actorID == userId {
+
+func NewWorkspaceMemberService(repo repository.WorkspaceMemberRepository, sockets ChannelRevoker) WorkspaceMemberService {
+	return &workspaceMemberService{repo: repo, sockets: sockets}
+}
+
+func (s *workspaceMemberService) RemoveMemberFromWorkspace(ctx context.Context, actorID, workspaceID, userID uuid.UUID) error {
+	if actorID == userID {
 		return apperr.BadRequest("SELF_REMOVAL_NOT_ALLOWED", "cannot remove yourself using this action; use leave workspace instead")
 	}
-
-	actorRole, err := s.workspaceMemberRepository.GetMemberRole(ctx, workspaceId, actorID)
+	channels, err := s.repo.RemoveMember(ctx, workspaceID, actorID, userID, authorizeRemoval)
 	if err != nil {
 		return err
 	}
+	// The transaction committed. Finish revocation even if the HTTP caller disconnected.
+	s.sockets.RevokeChannels(userID, channels)
+	return nil
+}
 
-	targetRole, err := s.workspaceMemberRepository.GetMemberRole(ctx, workspaceId, userId)
-	if err != nil {
-		return err
+func authorizeRemoval(actor, target string) error {
+	if actor == "owner" || (actor == "admin" && target == "member") {
+		return nil
 	}
-
-	
-	if actorRole == "member" {
-		return apperr.Forbidden("UNAUTHORIZED", "members cannot remove other workspace members")
-	}
-	if actorRole == "admin" && (targetRole == "owner" || targetRole == "admin") {
-		return apperr.Forbidden("UNAUTHORIZED", "admins cannot remove owners or other admins")
-	}
-
-	return s.workspaceMemberRepository.RemoveMember(ctx, workspaceId, userId)
+	return apperr.Forbidden("UNAUTHORIZED", "You cannot remove this workspace member")
 }

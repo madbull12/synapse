@@ -115,7 +115,7 @@ func (r *workspaceRepository) GetByIdAndUser(ctx context.Context, db *gorm.DB, w
         Preload("Members.User").
         Preload("Owner").
         Joins("JOIN workspace_members ON workspace_members.workspace_id = workspaces.id").
-        Where("workspaces.id = ? AND workspace_members.user_id = ?", workspaceId, userId).
+        Where("workspaces.id = ? AND workspace_members.user_id = ? AND workspace_members.deleted_at IS NULL", workspaceId, userId).
         First(&workspace).Error
 
     if err != nil {

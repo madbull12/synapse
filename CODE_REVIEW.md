@@ -1,6 +1,6 @@
 # Synapse code review
 
-Initial review of `d032f10` on `main`, updated with Fix #1. See [PROGRESS.md](PROGRESS.md) for verification and the next task. The review covered selected source paths and local checks. It did not include an end-to-end run against PostgreSQL or load testing.
+Initial review of `d032f10` on `main`, updated through Fix #2. See [PROGRESS.md](PROGRESS.md) for verification and the next task. The review covered selected source paths and local checks. It did not include an end-to-end run against PostgreSQL or load testing.
 
 The existing Go service and repository layers and feature-based Next.js client are worth keeping. The highest priority is enforcing workspace and channel boundaries consistently across HTTP, WebSocket subscriptions and membership changes.
 
@@ -8,8 +8,8 @@ The existing Go service and repository layers and feature-based Next.js client a
 
 | Fix | Status | Finding and completion criteria |
 | --- | --- | --- |
-| 1. WebSocket admission | Implemented | The original route upgraded authenticated requests without checking membership. [ChannelSocket](server/internal/handlers/message.go) now calls the same [access check](server/internal/service/message.go) as reads and sends. Verify the [membership query](server/internal/repository/channel.go) against PostgreSQL as follow-up. |
-| 2. Workspace removal | Next | [RemoveMember](server/internal/repository/workspace-member.go) soft-deletes workspace membership. Channel rows and [open subscriptions](server/internal/websocket/hub.go) can survive. Remove stale memberships atomically and revoke affected subscriptions. Preserve access in other workspaces. |
+| 1. WebSocket admission | Implemented | The original route upgraded authenticated requests without checking membership. [ChannelSocket](server/internal/handlers/message.go) now calls the same [access check](server/internal/service/message.go) as reads and sends. The Fix #2 PostgreSQL test covers the [membership query](server/internal/repository/channel.go). |
+| 2. Workspace removal | Implemented | [RemoveMember](server/internal/repository/workspace-member.go) locks roles and removes workspace and channel memberships in one transaction. After commit, the [hub](server/internal/websocket/hub.go) revokes the affected active and pending connections on this server. |
 | 3. Private channel visibility | Open | [GetWorkspaceChannels](server/internal/repository/channel.go) loads all workspace channels and members. Filter private channels before returning metadata or member lists. Test a member and a nonmember of the same private channel. |
 | 4. Public channel access | Open | [CreateChannel](server/internal/service/channel.go) adds the creator only for private channels, while messaging requires explicit membership for every channel. Decide whether public channels require joining. Test creation, discovery, reading, sending and subscribing under the chosen policy. |
 
