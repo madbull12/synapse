@@ -1,14 +1,33 @@
 # Synapse handoff
 
-**Next task — Fix #3, private channel visibility.** Work through [the review](CODE_REVIEW.md) one issue at a time. Follow [AGENTS.md](AGENTS.md) for project conventions and commands.
+**Current lesson — Fix #2, repository-level member removal.** Fixes #1 and #2 are implemented. Follow [mentorship mode](AGENTS.md) and leave the files unchanged unless explicitly asked. Hold Fix #3 until the user finishes this walkthrough and chooses to move on.
 
 ## Resume on another computer
 
-After pulling the branch, check that `server/internal/handlers/message_test.go` exists and run `go test ./internal/handlers -run TestChannelSocket -v` from `server/`. Expect six passing cases. If the test is absent, check whether the Fix #1 changes were included in the branch before building on them.
+After pulling the branch, open [RemoveMember](server/internal/repository/workspace-member.go#L56) and its [service caller](server/internal/service/workspace-member.go). The signature should include an `authorize` callback and return `([]uuid.UUID, error)`.
 
-Suggested prompt for a fresh chat:
+Use this prompt in a fresh chat.
 
-> Read AGENTS.md, CODE_REVIEW.md and PROGRESS.md. Verify the current code, then implement Fix #3 only. Explain the design decisions, run the relevant tests and update the handoff.
+> Continue our mentorship session from the checkpoint in PROGRESS.md. Ask me the first unanswered question and let me answer before moving on.
+
+## Unanswered checkpoint
+
+We've covered the `RemoveMember` signature, actor and target IDs, higher-order functions, the authorization callback, the risk of stale permission checks and why the repository returns workspace channel IDs. All three questions below are still open. Ask one at a time.
+
+```go
+func calculate(a, b int, operation func(int, int) int) int {
+    return operation(a, b)
+}
+
+func add(a, b int) int      { return a + b }
+func multiply(a, b int) int { return a * b }
+```
+
+1. What do `fmt.Println(calculate(5, 3, add))` and `fmt.Println(calculate(5, 3, multiply))` print?
+2. Why would `fmt.Println(calculate(5, 3, add(5, 3)))` fail to compile?
+3. Why does the service pass `authorizeRemoval` to the repository instead of calling it before `RemoveMember`?
+
+After reviewing the answers, resume at [lines 57–58](server/internal/repository/workspace-member.go#L57). Start with why `var channels []uuid.UUID` is declared outside the transaction closure. Then cover variable scope, how GORM commits or rolls back, and why queries inside the transaction use `tx` instead of `r.db`. Cover row locking next.
 
 ## Fix #1 completed locally
 
@@ -36,6 +55,6 @@ The original baseline was `d032f10`. Fix #1 is included in 9b82027.
 
 The Go suite passed with PostgreSQL 16 in a disposable container. To repeat the [database test](server/internal/service/workspace_member_test.go), set SYNAPSE_TEST_DATABASE_URL to a disposable PostgreSQL DSN and run go test -count=1 ./... from server. Without that variable the database test skips. It uses temporary tables and a recording socket substitute to check permissions, rollback, reads, sends, rejoining and workspace isolation. [Socket tests](server/internal/websocket/hub_test.go) use real local connections and simulate a paused handshake. Handler and socket tests passed 20 consecutive runs. Go vet passed. No full browser-to-database session or multi-server test was run.
 
-## Next step
+## Parked until the walkthrough is complete
 
 Fix #3. Filter private channels and their member lists in GetWorkspaceChannels using the authenticated user. Test two active workspace members with different private channel memberships. Leave the public channel policy for Fix #4.

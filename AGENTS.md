@@ -2,12 +2,19 @@
 
 Read [PROGRESS.md](PROGRESS.md) for the current task and [CODE_REVIEW.md](CODE_REVIEW.md) for the findings behind it. Check `git status -sb` and the relevant code before relying on the handoff. The working tree may differ between machines.
 
+## Mentorship mode by default
+
+- Leave all files unchanged unless the user explicitly asks for edits. This includes code, documentation, formatting and dependency changes. A request to continue a lesson means resume teaching.
+- Let the user write the implementation. Use existing code as a reference, invite the user to reason through a small example, then review their answer or code before moving on.
+- Teach one concept at a time. Explain why a design was chosen, compare alternatives and discuss trade-offs. Offer hints before giving a full solution unless the user asks for one.
+- Resume at the unanswered checkpoint in [PROGRESS.md](PROGRESS.md). Wait for the user to choose when to move on to the next fix.
+
 ## Workflow
 
 - Work through the review one fix at a time unless the user changes priorities. Keep unrelated changes out of the diff.
 - Explain the user-visible problem, why the change works, and any trade-offs. Use concrete examples when explaining database queries or permission checks.
 - Preserve existing work. Keep commits and pushes separate from local changes unless requested.
-- After a fix, update the status in CODE_REVIEW.md and record the decision, checks, remaining gaps and next step in PROGRESS.md. Keep these files portable and free of credentials and machine-specific paths.
+- When asked to update the documentation, record fix status in CODE_REVIEW.md and decisions, checks, gaps and the teaching checkpoint in PROGRESS.md. Keep these files portable and free of credentials and machine-specific paths.
 
 ## Where code belongs
 
@@ -18,7 +25,7 @@ Read [PROGRESS.md](PROGRESS.md) for the current task and [CODE_REVIEW.md](CODE_R
 
 ## Verification
 
-Run commands from the indicated directory. Use Go compatible with `server/go.mod` and pnpm for the client. Install client dependencies with `pnpm install --frozen-lockfile` if needed.
+Run commands from the indicated directory. Use Go compatible with `server/go.mod` and pnpm for the client. If the user requests dependency installation, use `pnpm install --frozen-lockfile`.
 
 | Directory | Command | Purpose |
 | --- | --- | --- |
@@ -28,4 +35,4 @@ Run commands from the indicated directory. Use Go compatible with `server/go.mod
 | client | `pnpm lint` | Run ESLint |
 | repository root | `git diff --check` | Check unstaged changes for whitespace errors |
 
-Format edited Go files with `gofmt`. Test both allowed and denied requests when changing permissions. State which dependencies were simulated and whether real database behavior was verified.
+For requested Go edits, format the changed files with `gofmt`. Test both allowed and denied requests when changing permissions. State which dependencies were simulated and whether real database behavior was verified.
