@@ -14,6 +14,9 @@ import {
 } from "@/features/chat/components/chat-message-item";
 import { ChatInputForm } from "@/features/chat/components/chat-input-form";
 import { DaySeparator } from "@/features/chat/components/day-separator";
+import { useParams } from "next/navigation";
+import { useWorkspaceChannels } from "@/features/channel/hooks/queries/use-channel";
+import { useChannelMessages } from "@/features/chat/hooks/use-channel-messages";
 
 const MOCK_MESSAGES: Message[] = [
   {
@@ -69,8 +72,24 @@ const MOCK_MESSAGES: Message[] = [
 ];
 
 export default function ChatPanel() {
-  const [messages, setMessages] = React.useState<Message[]>(MOCK_MESSAGES);
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
+
+  const { workspaceId, channelName } = useParams<{
+    workspaceId: string;
+    channelName: string;
+  }>();
+
+  const { data: channels } = useWorkspaceChannels(workspaceId);
+
+  const currentChannel = channels?.data.find(
+    (channel) => channel.name === channelName,
+  );
+
+  const { data, isLoading, isError } = useChannelMessages(
+    currentChannel?.id ?? "",
+  );
+
+  const messages = data?.data.messages ?? [];
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -85,14 +104,23 @@ export default function ChatPanel() {
       isAI: false,
       content,
     };
-
-    setMessages((prev) => [...prev, newMessage]);
   };
 
   React.useEffect(() => {
     scrollToBottom();
   }, [messages]);
 
+  if (!currentChannel) {
+    return <div>Channel not found</div>;
+  }
+
+  if (isLoading) {
+    return <div>Loading messages...</div>;
+  }
+
+  if (isError) {
+    return <div>Failed to load messages.</div>;
+  }
   return (
     <div className="flex flex-1 flex-col bg-background text-foreground">
       <MessageScrollerProvider autoScroll>

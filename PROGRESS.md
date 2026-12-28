@@ -1,14 +1,24 @@
 # Synapse handoff
 
-**Current lesson — Fix #5, chat history pagination.** The implementation is in `7cb0fe8`. Review it together in [mentorship mode](AGENTS.md). Leave files unchanged unless explicitly asked. The user paused the Fix #2 walkthrough to focus on chat.
+**Current lesson — Fix #6, chat history and the query cache (in progress).** Follow [mentorship mode](AGENTS.md). Leave files unchanged unless explicitly asked. The client changes described below are local. Check `git status -sb` and `git diff -- client/src` before assuming another checkout contains them.
 
-## Resume on another computer
+## Resume next session
 
-After pulling the branch, start a fresh chat with this prompt.
+> Continue Fix #6 in read-only mentorship mode. Inspect the actual response to GET /channels/{channelId}/messages in the browser Network panel. If unavailable, ask me for a redacted response from a populated channel. Ask one question at a time and wait for my answer.
 
-> Continue our Fix #5 mentorship session from PROGRESS.md. Start with the tied timestamps exercise. Ask one question at a time and let me answer before explaining the code.
+**First question:** Looking at one returned message, which field tells us who sent it? Compare the response with the [client DTOs](client/src/features/chat/types/api.ts) before mapping history for display. The [Go page DTO](server/internal/dto/message.go) wraps model rows, so inspect the fields on a row as well as the pagination fields.
 
-## Unanswered checkpoint
+## Fix #6 progress and gaps
+
+- [ChatPanel](client/src/features/chat/components/chat-panel.tsx) resolves the route’s channel name within the workspace. The existing [history hook](client/src/features/chat/hooks/use-channel-messages.ts) waits for an ID and caches the response under `["messages", channelId]`. The panel reads `data?.data.messages`. The new types describe individual messages and a page with `next_cursor` and `has_more`.
+- [Workspace channels](client/src/features/channel/hooks/queries/use-channel.ts) switched from `useSuspenseQuery` to `useQuery` with a workspace ID guard and retries disabled. The user reported that repeated HTTP 200 channel requests stopped after the change. The cause remains unverified. The channel list tolerates missing data, but the panel can show “Channel not found” while channels load or when their request fails. Handle those states separately before declaring a channel missing.
+- The panel handles history loading and errors but passes raw DTOs to [ChatMessageItem](client/src/features/chat/components/chat-message-item.tsx). Work out how to supply `sender`, `avatar`, `time` and `isAI`. “Today” is hardcoded and unused mock data remains. The send handler builds an unused object without posting or appending it.
+- The [socket hook](client/src/hooks/use-channel-socket.ts) uses the same key but calls array methods on the entire response. Update the nested messages, preserve the wrapper and pagination, and deduplicate by ID. Consider an event arriving before history loads. The panel has yet to subscribe.
+- No live history response, rendered history, persisted send or socket update was verified in this documentation pass. TypeScript and lint were not rerun. Keep Fix #8 integration separate until the user chooses to move on.
+
+## Paused Fix #5 checkpoint
+
+Pagination is implemented in `7cb0fe8`. Resume this exercise when requested.
 
 We've covered why `Find()` executes the query, why `Limit()` must come first, and why the service reverses the newest rows for chronological display. Start with this example using numeric IDs as stand-ins for UUIDs.
 
@@ -32,8 +42,6 @@ The first query returns 105, 104 and 103. **If the next query uses only `created
 ### Verification recorded for Fix #5
 
 The Go suite and `go vet ./...` passed during implementation. The history test used a real PostgreSQL 16 container with temporary tables and simulated membership. It covered tied timestamps across pages, user preloading, the final page, timestamp-only requests and empty results. To repeat it, set `SYNAPSE_TEST_DATABASE_URL` to a disposable PostgreSQL DSN and run `go test -count=1 ./...` from `server/`. The database tests skip without that variable.
-
-When the user is ready, the next chat topic is [Fix #6](CODE_REVIEW.md), matching frontend message types and the query cache to the API. Wait for the user to choose before starting it.
 
 ## Paused Fix #2 checkpoint
 

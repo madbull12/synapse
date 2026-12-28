@@ -13,7 +13,7 @@ const ChannelList = () => {
   return (
     <ScrollArea className="h-full">
       <div className="max-h-125 px-2 py-1 space-y-0.5">
-        {channels.data.map((channel) => {
+        {channels?.data.map((channel) => {
           const isActive = activeChannelName === channel.name;
 
           return (

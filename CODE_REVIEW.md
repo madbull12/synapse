@@ -1,6 +1,6 @@
 # Synapse code review
 
-Fixes #1, #2 and #5 are implemented. Fixes #3 and #4 remain open. See [PROGRESS.md](PROGRESS.md) for the current lesson and verification details. The initial review of `d032f10` covered selected source paths and local checks. Follow-up tests used disposable PostgreSQL databases. Full browser-to-database and load tests remain outstanding.
+Fixes #1, #2 and #5 are implemented. Fix #6 is in progress locally. Fixes #3 and #4 remain open. See [PROGRESS.md](PROGRESS.md) for the current lesson and verification details. The initial review of `d032f10` covered selected source paths and local checks. Follow-up tests used disposable PostgreSQL databases. Full browser-to-database and load tests remain outstanding.
 
 The existing Go service and repository layers and feature-based Next.js client are worth keeping. The highest priority is enforcing workspace and channel boundaries consistently across HTTP, WebSocket subscriptions and membership changes.
 
@@ -20,9 +20,9 @@ The proposed default for Fix #4 is to allow active workspace members into public
 | Fix | Status | Finding and completion criteria |
 | --- | --- | --- |
 | 5. History pagination | Implemented in `7cb0fe8` | [GetByChannelID](server/internal/repository/message.go) applies the cursor, ordering and limit before a single `Find`. The [PostgreSQL test](server/internal/handlers/message_history_test.go) confirms consecutive pages include every tied message exactly once. |
-| 6. Query cache | Open | [Message types](client/src/features/chat/types/api.ts) leave the DTO empty. [The socket hook](client/src/hooks/use-channel-socket.ts) treats a paginated response as an array. Define the response from the Go DTO, preserve pagination metadata and deduplicate by message ID. |
+| 6. Query cache | In progress locally | [Message and page DTOs](client/src/features/chat/types/api.ts) are defined. ChatPanel resolves the channel name and queries history by ID. Verify the types against a live response. [The socket hook](client/src/hooks/use-channel-socket.ts) treats a paginated response as an array. Update only the nested messages, preserve pagination metadata and deduplicate by message ID. |
 | 7. Socket lifecycle | Open | [The socket store](client/src/store/use-socket-store.ts) reconnects after intentional closure and uses a localhost URL. Configure the endpoint and ensure stale callbacks cannot reconnect after logout or a channel switch. |
-| 8. Chat integration | Open | [ChatPanel](client/src/features/chat/components/chat-panel.tsx) renders mock data and sends into local state. Connect history, persisted sends and live updates. Verify two clients see each message once and that history survives reload. |
+| 8. Chat integration | Open | [ChatPanel](client/src/features/chat/components/chat-panel.tsx) passes raw history rows to the UI and discards the draft on send. Distinguish channel loading and errors from missing channels, map rows to display fields and connect persisted sends and live updates. Verify two clients see each message once and that history survives reload. |
 
 ## Build and maintenance
 
