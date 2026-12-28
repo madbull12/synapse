@@ -5,10 +5,10 @@ import (
 	"server/internal/apperr"
 	"server/internal/apputil"
 	"server/internal/dto"
+	"server/internal/models"
 	"server/internal/service"
 	"server/internal/websocket"
 	"strconv"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -88,16 +88,14 @@ func (h *MessageHandler) HandleGetChannelMessages(c *gin.Context) {
 		return
 	}
 
-	var beforePtr *time.Time
+	var before *models.MessageCursor
 	if beforeQuery := c.Query("before"); beforeQuery != "" {
-		parsedTime, err := time.Parse(time.RFC3339, beforeQuery)
+		before, err = dto.ParseMessageCursor(beforeQuery)
 		if err != nil {
-			dto.RespondError(c, apperr.BadRequest("INVALID_TIMESTAMP", "Invalid 'before' timestamp format, must be RFC3339"))
+			dto.RespondError(c, apperr.BadRequest("INVALID_CURSOR", "Expected a next_cursor value or RFC3339 timestamp for before"))
 			return
 		}
-		beforePtr = &parsedTime
 	}
-
 	limit := 50
 	if limitQuery := c.Query("limit"); limitQuery != "" {
 		if parsedLimit, err := strconv.Atoi(limitQuery); err == nil && parsedLimit > 0 {
@@ -105,7 +103,7 @@ func (h *MessageHandler) HandleGetChannelMessages(c *gin.Context) {
 		}
 	}
 
-	result, err := h.messageService.GetChannelMessages(c.Request.Context(), channelId, userId, beforePtr, limit)
+	result, err := h.messageService.GetChannelMessages(c.Request.Context(), channelId, userId, before, limit)
 	if err != nil {
 		dto.RespondError(c, err)
 		return

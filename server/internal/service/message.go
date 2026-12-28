@@ -8,7 +8,6 @@ import (
 	"server/internal/repository"
 	"server/internal/websocket"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -17,7 +16,7 @@ import (
 type MessageService interface {
 	RequireChannelAccess(ctx context.Context, channelID, userID uuid.UUID) error
 	SendMessage(ctx context.Context, channelID, userID uuid.UUID, content string) (*models.Message, error)
-	GetChannelMessages(ctx context.Context, channelID, UserID uuid.UUID, before *time.Time, limit int) (*dto.PaginatedMessages, error)
+	GetChannelMessages(ctx context.Context, channelID, userID uuid.UUID, before *models.MessageCursor, limit int) (*dto.PaginatedMessages, error)
 }
 
 type messageService struct {
@@ -76,7 +75,7 @@ func (s *messageService) SendMessage(ctx context.Context, channelID, userID uuid
 	return message, nil
 }
 
-func (s *messageService) GetChannelMessages(ctx context.Context, channelID, userID uuid.UUID, before *time.Time, limit int) (*dto.PaginatedMessages, error) {
+func (s *messageService) GetChannelMessages(ctx context.Context, channelID, userID uuid.UUID, before *models.MessageCursor, limit int) (*dto.PaginatedMessages, error) {
 	if err := s.RequireChannelAccess(ctx, channelID, userID); err != nil {
 		return nil, err
 	}
@@ -101,9 +100,11 @@ func (s *messageService) GetChannelMessages(ctx context.Context, channelID, user
 
 	reverseMessages(messages)
 
-	var nextCursor *time.Time
-	if len(messages) > 0 {
-		nextCursor = &messages[0].CreatedAt
+	var nextCursor *string
+	if hasMore {
+		// After reversal the first message is the oldest one returned.
+		cursor := dto.MessageCursorFor(messages[0])
+		nextCursor = &cursor
 	}
 
 	return &dto.PaginatedMessages{

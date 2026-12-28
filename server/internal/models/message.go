@@ -18,3 +18,9 @@ type Message struct {
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
+
+// MessageCursor identifies an exclusive history boundary. Legacy timestamps have no ID.
+type MessageCursor struct {
+	CreatedAt time.Time
+	ID        *uuid.UUID
+}
