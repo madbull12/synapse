@@ -438,21 +438,20 @@ func (s *workspaceService) AcceptInvitationByToken(ctx context.Context, token st
 			return apperr.Internal(err, "failed to check existing workspace membership")
 		}
 
-		if isMember {
-			if err := s.workspaceRepository.UpdateInvitationStatus(ctx, tx, invite.ID, models.InviteAccepted); err != nil {
-				return apperr.Internal(err, "failed to update invitation status")
+		if !isMember {
+			member := &models.WorkspaceMember{
+				WorkspaceID: invite.WorkspaceID,
+				UserID:      userID,
+				Role:        invite.Role,
+				JoinedAt:    time.Now(),
 			}
-			return nil
+			if err := s.workspaceRepository.AddMember(ctx, tx, member); err != nil {
+				return apperr.Internal(err, "failed to add member to workspace")
+			}
 		}
 
-		member := &models.WorkspaceMember{
-			WorkspaceID: invite.WorkspaceID,
-			UserID:      userID,
-			Role:        invite.Role,
-			JoinedAt:    time.Now(),
-		}
-		if err := s.workspaceRepository.AddMember(ctx, tx, member); err != nil {
-			return apperr.Internal(err, "failed to add member to workspace")
+		if err := s.channelRepository.EnsureGeneralMembership(ctx, tx, invite.WorkspaceID, userID); err != nil {
+			return apperr.Internal(err, "failed to join the workspace's general channel")
 		}
 
 		if err := s.workspaceRepository.UpdateInvitationStatus(ctx, tx, invite.ID, models.InviteAccepted); err != nil {

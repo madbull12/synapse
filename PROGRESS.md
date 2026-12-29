@@ -1,8 +1,21 @@
 # Synapse handoff
 
-**Current lesson — Fix #6, chat history and the query cache (in progress).** Follow [mentorship mode](AGENTS.md). Leave files unchanged unless explicitly asked. The client changes described below are local. Check `git status -sb` and `git diff -- client/src` before assuming another checkout contains them.
+**Current lesson — Fix #4, automatic enrollment in #general.** A new invitee joined the workspace but could not read its general channel. Follow [mentorship mode](AGENTS.md). Leave files unchanged unless explicitly asked.
 
 ## Resume next session
+
+> Walk me through Fix #4 in mentorship mode. Start with the invitation transaction, ask one question at a time and wait for my answer.
+
+**First question** — If workspace membership succeeds but the public general channel is missing, what should happen to the membership and invitation status?
+
+1. Trace [AcceptInvitationByToken](server/internal/service/workspace.go#L405). Existing members skip the workspace write to preserve their role. Both paths ensure channel membership before marking the invitation accepted.
+2. Review [EnsureGeneralMembership](server/internal/repository/channel.go#L36). Explain the workspace, name and public type filters, then the composite conflict target that prevents duplicate memberships.
+3. Review [the PostgreSQL test](server/internal/service/invitation_test.go). The Go suite and vet passed with disposable PostgreSQL 16. Tests covered rollback, workspace isolation, enrollment and repair without role changes. To rerun, set `SYNAPSE_TEST_DATABASE_URL` to a disposable database DSN and run `go test -count=1 ./...` from `server/`.
+4. The original account still needs verification. No live data was changed. A fresh invitation can repair missing enrollment for an existing member. The original accepted token cannot be reused. This was tested at the service level only. Git does not sync local Docker data, so the Mac may need its own test accounts.
+
+## Paused Fix #6 checkpoint
+
+Chat history and DTO changes are in `7b076b7`. Resume when the user is ready.
 
 > Continue Fix #6 in read-only mentorship mode. Inspect the actual response to GET /channels/{channelId}/messages in the browser Network panel. If unavailable, ask me for a redacted response from a populated channel. Ask one question at a time and wait for my answer.
 

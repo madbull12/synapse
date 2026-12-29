@@ -1,6 +1,6 @@
 # Synapse code review
 
-Fixes #1, #2 and #5 are implemented. Fix #6 is in progress locally. Fixes #3 and #4 remain open. See [PROGRESS.md](PROGRESS.md) for the current lesson and verification details. The initial review of `d032f10` covered selected source paths and local checks. Follow-up tests used disposable PostgreSQL databases. Full browser-to-database and load tests remain outstanding.
+Fixes #1, #2 and #5 are implemented. Fixes #4 and #6 are in progress. Fix #3 remains open. See [PROGRESS.md](PROGRESS.md) for the current lesson and verification details. The initial review of `d032f10` covered selected source paths and local checks. Follow-up tests used disposable PostgreSQL databases. Full browser-to-database and load tests remain outstanding.
 
 The existing Go service and repository layers and feature-based Next.js client are worth keeping. The highest priority is enforcing workspace and channel boundaries consistently across HTTP, WebSocket subscriptions and membership changes.
 
@@ -11,9 +11,9 @@ The existing Go service and repository layers and feature-based Next.js client a
 | 1. WebSocket admission | Implemented | The original route upgraded authenticated requests without checking membership. [ChannelSocket](server/internal/handlers/message.go) now calls the same [access check](server/internal/service/message.go) as reads and sends. The Fix #2 PostgreSQL test covers the [membership query](server/internal/repository/channel.go). |
 | 2. Workspace removal | Implemented | [RemoveMember](server/internal/repository/workspace-member.go) locks roles and removes workspace and channel memberships in one transaction. After commit, the [hub](server/internal/websocket/hub.go) revokes the affected active and pending connections on this server. |
 | 3. Private channel visibility | Open | [GetWorkspaceChannels](server/internal/repository/channel.go) loads all workspace channels and members. Filter private channels before returning metadata or member lists. Test a member and a nonmember of the same private channel. |
-| 4. Public channel access | Open | [CreateChannel](server/internal/service/channel.go) adds the creator only for private channels, while messaging requires explicit membership for every channel. Decide whether public channels require joining. Test creation, discovery, reading, sending and subscribing under the chosen policy. |
+| 4. Public channel access | Partial | [Invitation acceptance](server/internal/service/workspace.go#L405) now enrolls recipients in the workspace's public #general channel in the same transaction. [PostgreSQL tests](server/internal/service/invitation_test.go) passed. Public channel creator enrollment and explicit joins for other public channels remain open. |
 
-The proposed default for Fix #4 is to allow active workspace members into public channels and require explicit membership for private ones. This is a proposal. The current code still requires explicit membership for both. Review the permissive origin check in [client.go](server/internal/websocket/client.go) separately before deployment.
+The chosen policy is automatic enrollment in #general only. Other public channels require an explicit join. The separate [direct-add endpoint](server/internal/handlers/workspace.go#L42) needs an actor permission check before extending enrollment to that path. No historical memberships were backfilled. Review the permissive origin check in [client.go](server/internal/websocket/client.go) separately before deployment.
 
 ## Messaging
 

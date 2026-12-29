@@ -6,11 +6,13 @@ import (
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type ChannelRepository interface {
 	CreateChannel(ctx context.Context, db *gorm.DB, channel *models.Channel) error
 	AddChannelMember(ctx context.Context, db *gorm.DB, member *models.ChannelMember) error
+	EnsureGeneralMembership(ctx context.Context, tx *gorm.DB, workspaceID, userID uuid.UUID) error
 	IsUserInChannel(ctx context.Context, channelId uuid.UUID, userId uuid.UUID) (bool, error)
 	GetWorkspaceChannels(ctx context.Context, workspaceId uuid.UUID) ([]*models.Channel, error)
 }
@@ -29,6 +31,21 @@ func (r *channelRepository) CreateChannel(ctx context.Context, db *gorm.DB, chan
 
 func (r *channelRepository) AddChannelMember(ctx context.Context, db *gorm.DB, member *models.ChannelMember) error {
 	return db.WithContext(ctx).Create(member).Error
+}
+
+func (r *channelRepository) EnsureGeneralMembership(ctx context.Context, tx *gorm.DB, workspaceID, userID uuid.UUID) error {
+	var general models.Channel
+	if err := tx.WithContext(ctx).Select("id").
+		Where("workspace_id = ? AND name = ? AND type = ?", workspaceID, "general", models.ChannelTypePublic).
+		Take(&general).Error; err != nil {
+		return err
+	}
+
+	// An existing workspace member may already be enrolled. Preserve their join date.
+	return tx.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "channel_id"}, {Name: "user_id"}},
+		DoNothing: true,
+	}).Create(&models.ChannelMember{ChannelID: general.ID, UserID: userID}).Error
 }
 
 func (r *channelRepository) IsUserInChannel(ctx context.Context, channelId uuid.UUID, userId uuid.UUID) (bool, error) {
