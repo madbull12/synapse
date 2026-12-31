@@ -1,33 +1,37 @@
 # Synapse handoff
 
-**Current lesson — Fix #4, automatic enrollment in #general.** A new invitee joined the workspace but could not read its general channel. Follow [mentorship mode](AGENTS.md). Leave files unchanged unless explicitly asked.
+**Next proposed task — [M1](ROADMAP.md), [Fix #3](CODE_REVIEW.md), private channel visibility.** The user reported working real-time chat. Check `git status -sb` and the current code before resuming. Follow [AGENTS.md](AGENTS.md). Keep mentorship read-only unless edits are requested. Focus on design decisions, trade-offs and failure cases. Skip introductory quizzes unless requested.
 
 ## Resume next session
 
-> Walk me through Fix #4 in mentorship mode. Start with the invitation transaction, ask one question at a time and wait for my answer.
+> Continue M1 with Fix #3. Trace the channel list from the authenticated handler through the service and repository. Compare a membership EXISTS predicate with a join and outline the PostgreSQL tests. Show code in chat unless I ask for file edits.
 
-**First question** — If workspace membership succeeds but the public general channel is missing, what should happen to the membership and invitation status?
+**Checkpoint** — The [service](server/internal/service/channel.go) verifies workspace membership, but the [repository](server/internal/repository/channel.go) receives only the workspace ID and preloads members for every channel. Decide how to pass the authenticated ID through and filter channels before preloading. Keep the public join policy separate.
+
+Use two active members, Alice and Bob, and one private channel that only Alice joined. Both should discover public channels. Bob must receive no private channel ID, name, topic or members. Check removed membership and cross-workspace isolation too.
+
+## Real-time chat handoff
+
+- `7b076b7c` introduced the client DTOs and history query. The user reported repeated HTTP 200 channel fetches stopped after switching to guarded `useQuery` with retries disabled. The cause was never isolated.
+- `621c3d73` wires [ChannelDashboard](client/src/features/channel/components/channel-dashboard.tsx) to [ChatPanel](client/src/features/chat/components/chat-panel.tsx) by channel ID. The [mapper](client/src/features/chat/utils/message-mapper.ts) derives the sender, initials and local time. AI flags default to false and the day label still says “Today”.
+- The [input](client/src/features/chat/components/chat-input-form.tsx) awaits the POST and keeps a failed draft. The [repository](server/internal/repository/message.go) loads the sender before insertion and attaches it afterwards. The service uses the same message for the HTTP response and broadcast. Consider a smaller sender DTO to avoid exposing email addresses.
+- The [socket hook](client/src/features/chat/hooks/use-channel-socket.ts) waits for history and invalidates the channel query on open. The [store](client/src/store/use-socket-store.ts) uses cookie authentication, parses batched frames and backs off after disconnects. HTTP and socket deliveries share [appendMessage](client/src/features/chat/queries/message-cache.ts), which preserves pagination and ignores duplicate IDs and wrong-channel events.
+- At handoff, local changes in ChannelDashboard, ChatPanel and ChatInputForm constrain the panel height, tighten spacing and keep the composer outside the scroll area. Confirm these edits exist on the next checkout.
+
+### Evidence and open checks
+
+- The user reported successful sending and showed rendered messages from two senders. A local cache check exercised duplicates, channel isolation and pagination metadata. No automated two-client delivery or failure test was recorded.
+- Recheck short and long histories, a failed send, reload persistence, switching channels during a pending send, logout and reconnect. A late history response can overwrite an event received during refetch. Reconnecting currently refreshes only the latest page.
+- Client checks during this handoff found one TypeScript error, the missing `workspaceMembers` prop in workspace-header.tsx, and 8 ESLint errors plus 25 warnings. No Go suite or live database test was rerun for these documentation changes.
+
+## Paused Fix #4 walkthrough
+
+Invitation enrollment shipped in `930d7c35`. If a new membership succeeds but the public general channel is missing, what should happen to the membership and invitation status?
 
 1. Trace [AcceptInvitationByToken](server/internal/service/workspace.go#L405). Existing members skip the workspace write to preserve their role. Both paths ensure channel membership before marking the invitation accepted.
 2. Review [EnsureGeneralMembership](server/internal/repository/channel.go#L36). Explain the workspace, name and public type filters, then the composite conflict target that prevents duplicate memberships.
 3. Review [the PostgreSQL test](server/internal/service/invitation_test.go). The Go suite and vet passed with disposable PostgreSQL 16. Tests covered rollback, workspace isolation, enrollment and repair without role changes. To rerun, set `SYNAPSE_TEST_DATABASE_URL` to a disposable database DSN and run `go test -count=1 ./...` from `server/`.
 4. The original account still needs verification. No live data was changed. A fresh invitation can repair missing enrollment for an existing member. The original accepted token cannot be reused. This was tested at the service level only. Git does not sync local Docker data, so the Mac may need its own test accounts.
-
-## Paused Fix #6 checkpoint
-
-Chat history and DTO changes are in `7b076b7`. Resume when the user is ready.
-
-> Continue Fix #6 in read-only mentorship mode. Inspect the actual response to GET /channels/{channelId}/messages in the browser Network panel. If unavailable, ask me for a redacted response from a populated channel. Ask one question at a time and wait for my answer.
-
-**First question:** Looking at one returned message, which field tells us who sent it? Compare the response with the [client DTOs](client/src/features/chat/types/api.ts) before mapping history for display. The [Go page DTO](server/internal/dto/message.go) wraps model rows, so inspect the fields on a row as well as the pagination fields.
-
-## Fix #6 progress and gaps
-
-- [ChatPanel](client/src/features/chat/components/chat-panel.tsx) resolves the route’s channel name within the workspace. The existing [history hook](client/src/features/chat/hooks/use-channel-messages.ts) waits for an ID and caches the response under `["messages", channelId]`. The panel reads `data?.data.messages`. The new types describe individual messages and a page with `next_cursor` and `has_more`.
-- [Workspace channels](client/src/features/channel/hooks/queries/use-channel.ts) switched from `useSuspenseQuery` to `useQuery` with a workspace ID guard and retries disabled. The user reported that repeated HTTP 200 channel requests stopped after the change. The cause remains unverified. The channel list tolerates missing data, but the panel can show “Channel not found” while channels load or when their request fails. Handle those states separately before declaring a channel missing.
-- The panel handles history loading and errors but passes raw DTOs to [ChatMessageItem](client/src/features/chat/components/chat-message-item.tsx). Work out how to supply `sender`, `avatar`, `time` and `isAI`. “Today” is hardcoded and unused mock data remains. The send handler builds an unused object without posting or appending it.
-- The [socket hook](client/src/hooks/use-channel-socket.ts) uses the same key but calls array methods on the entire response. Update the nested messages, preserve the wrapper and pagination, and deduplicate by ID. Consider an event arriving before history loads. The panel has yet to subscribe.
-- No live history response, rendered history, persisted send or socket update was verified in this documentation pass. TypeScript and lint were not rerun. Keep Fix #8 integration separate until the user chooses to move on.
 
 ## Paused Fix #5 checkpoint
 
@@ -102,7 +106,3 @@ The original baseline was `d032f10`. Fix #1 is included in 9b82027.
 ### Verification
 
 The Go suite passed with PostgreSQL 16 in a disposable container. To repeat the [database test](server/internal/service/workspace_member_test.go), set SYNAPSE_TEST_DATABASE_URL to a disposable PostgreSQL DSN and run go test -count=1 ./... from server. Without that variable the database test skips. It uses temporary tables and a recording socket substitute to check permissions, rollback, reads, sends, rejoining and workspace isolation. [Socket tests](server/internal/websocket/hub_test.go) use real local connections and simulate a paused handshake. Handler and socket tests passed 20 consecutive runs. Go vet passed. No full browser-to-database session or multi-server test was run.
-
-## Open access-control follow-ups
-
-Fix #3. Filter private channels and their member lists in GetWorkspaceChannels using the authenticated user. Test two active workspace members with different private channel memberships. Leave the public channel policy for Fix #4.
