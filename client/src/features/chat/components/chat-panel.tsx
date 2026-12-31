@@ -49,14 +49,14 @@ export default function ChatPanel({ channelId }: { channelId: string }) {
     return <div>Failed to load messages.</div>;
   }
   return (
-    <div className="flex flex-1 flex-col bg-background text-foreground">
+    <div className="flex flex-1 min-h-0 flex-col overflow-hidden bg-background text-foreground">
       <MessageScrollerProvider autoScroll>
         <MessageScroller className="flex-1 min-h-0">
           <MessageScrollerViewport className="p-6">
             <div className="flex flex-col">
               <DaySeparator label="Today" />
 
-              <MessageScrollerContent className="space-y-6">
+              <MessageScrollerContent className="space-y-2">
                 {messages.map((msg) => (
                   <ChatMessageItem key={msg.id} message={msg} />
                 ))}

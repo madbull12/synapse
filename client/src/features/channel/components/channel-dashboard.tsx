@@ -14,7 +14,7 @@ const ChannelDashboard = () => {
   const channel = data?.data.find(({ name }) => name === channelName);
 
   return (
-    <main>
+    <main className="flex h-full min-h-0 flex-col overflow-hidden">
       <ChannelHeader />
       {isLoading ? (
         <div>Loading channels...</div>

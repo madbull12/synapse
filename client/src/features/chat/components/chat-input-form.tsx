@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AtSign,
   Paperclip,
@@ -51,12 +52,12 @@ export function ChatInputForm({
   };
 
   return (
-    <div className="px-6 py-6 shrink-0 sticky bg-background bottom-0 border-t border-border">
+    <div className="shrink-0 border-t border-border bg-background px-6 py-4">
       <form
         onSubmit={handleSubmit}
         className="border rounded-xl bg-muted/20 focus-within:ring-1 focus-within:ring-ring transition-all p-2 flex flex-col gap-2"
       >
-        <textarea
+        <Textarea
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={handleKeyDown}
