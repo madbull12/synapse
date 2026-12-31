@@ -1,31 +1,10 @@
 "use client";
 
 import * as React from "react";
-import {
-  Paperclip,
-  AtSign,
-  Smile,
-  Sparkles,
-  SendHorizontal,
-} from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
-
-// Types
-export interface CodeBlock {
-  filename: string;
-  code: string;
-}
-
-export interface Message {
-  id: string;
-  sender: string;
-  avatar: string;
-  time: string;
-  isAI: boolean;
-  content: string;
-  codeBlock?: CodeBlock;
-}
+import type { Message } from "../types/message";
 
 export function ChatMessageItem({ message }: { message: Message }) {
   const [copied, setCopied] = React.useState(false);

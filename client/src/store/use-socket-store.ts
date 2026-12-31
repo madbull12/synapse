@@ -1,74 +1,95 @@
 import { create } from "zustand";
 
 interface SocketState {
-  socket: WebSocket | null;
   isConnected: boolean;
-  connect: (channelId: string, token: string) => void;
-  disconnect: () => void;
-  on: (event: string, callback: (data: any) => void) => () => void;
+
+  connect: (
+    channelId: string,
+    onMessage: (payload: unknown) => void,
+    onOpen: () => void,
+  ) => () => void;
 }
 
-export const useSocketStore = create<SocketState>((set, get) => {
-  let reconnectTimeout: NodeJS.Timeout | null = null;
-  const eventListeners = new Map<string, Set<(data: any) => void>>();
+export const useSocketStore = create<SocketState>((set) => {
+  let disconnect: (() => void) | undefined;
 
   return {
-    socket: null,
     isConnected: false,
 
-    connect: (channelId: string, token: string) => {
-      const currentSocket = get().socket;
-      if (currentSocket) currentSocket.close();
+    connect(channelId, onMessage, onOpen) {
+      disconnect?.();
 
-      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      const url = new URL(
+        process.env.NEXT_PUBLIC_API_URL || "/api/v1",
+        window.location.origin,
+      );
 
-      const wsUrl = `ws://localhost:8080/api/v1/channels/${channelId}/ws?token=${token}`;
-      const socket = new WebSocket(wsUrl);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 
-      socket.onopen = () => {
-        set({ socket, isConnected: true });
-      };
+      url.pathname = `${url.pathname.replace(/\/$/, "")}/channels/${encodeURIComponent(channelId)}/ws`;
 
-      socket.onmessage = (event) => {
-        try {
-          const payload = JSON.parse(event.data);
-          const listeners = eventListeners.get(payload.event);
-          if (listeners) {
-            listeners.forEach((callback) => callback(payload.data));
+      let active = true;
+      let socket: WebSocket;
+      let reconnectTimeout: ReturnType<typeof setTimeout> | undefined;
+      let retryDelay = 1000;
+
+      function open() {
+        if (!active) return;
+
+        const ws = new WebSocket(url);
+        socket = ws;
+
+        ws.onopen = () => {
+          if (!active || socket !== ws) return;
+
+          retryDelay = 1000;
+          set({ isConnected: true });
+
+          onOpen();
+        };
+
+        ws.onmessage = ({ data }) => {
+          if (!active || socket !== ws) return;
+          if (typeof data !== "string") return;
+
+          for (const line of data.split("\n")) {
+            let payload: unknown;
+
+            try {
+              payload = JSON.parse(line);
+            } catch {
+              continue;
+            }
+
+            onMessage(payload);
           }
-        } catch (err) {
-          console.error("Failed to parse WebSocket frame:", err);
-        }
-      };
+        };
 
-      socket.onclose = () => {
-        set({ socket: null, isConnected: false });
-        reconnectTimeout = setTimeout(() => {
-          get().connect(channelId, token);
-        }, 3000);
-      };
+        ws.onclose = () => {
+          if (!active || socket !== ws) return;
 
-      socket.onerror = () => {
-        socket.close();
-      };
-    },
+          set({ isConnected: false });
 
-    disconnect: () => {
-      if (reconnectTimeout) clearTimeout(reconnectTimeout);
-      const { socket } = get();
-      if (socket) socket.close();
-      set({ socket: null, isConnected: false });
-    },
+          reconnectTimeout = setTimeout(open, retryDelay);
 
-    on: (event: string, callback: (data: any) => void) => {
-      if (!eventListeners.has(event)) {
-        eventListeners.set(event, new Set());
+          retryDelay = Math.min(retryDelay * 2, 30000);
+        };
       }
-      eventListeners.get(event)?.add(callback);
 
-      return () => {
-        eventListeners.get(event)?.delete(callback);
+      disconnect = () => {
+        if (!active) return;
+
+        active = false;
+
+        clearTimeout(reconnectTimeout);
+        socket.close();
+
+        set({ isConnected: false });
       };
+
+      open();
+
+      return disconnect;
     },
   };
 });

@@ -8,26 +8,45 @@ import {
 } from "lucide-react";
 import React from "react";
 
+interface ChatInputFormProps {
+  onSendMessage: (content: string) => Promise<void>;
+  isSending: boolean;
+  placeholder?: string;
+}
+
 export function ChatInputForm({
   onSendMessage,
+  isSending,
   placeholder = "Message #product-design",
-}: {
-  onSendMessage: (content: string) => void;
-  placeholder?: string;
-}) {
+}: ChatInputFormProps) {
   const [inputValue, setInputValue] = React.useState("");
+  const [failed, setFailed] = React.useState(false);
+  const submitting = React.useRef(false);
 
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!inputValue.trim()) return;
-    onSendMessage(inputValue.trim());
-    setInputValue("");
+
+    const content = inputValue.trim();
+
+    if (!content || isSending || submitting.current) return;
+
+    submitting.current = true;
+    setFailed(false);
+
+    try {
+      await onSendMessage(content);
+      setInputValue("");
+    } catch {
+      setFailed(true);
+    } finally {
+      submitting.current = false;
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      handleSubmit();
+      void handleSubmit();
     }
   };
 
@@ -41,6 +60,7 @@ export function ChatInputForm({
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={handleKeyDown}
+          readOnly={isSending}
           placeholder={placeholder}
           className="w-full bg-transparent resize-none outline-none px-3 py-2 text-sm max-h-32"
           rows={1}
@@ -81,6 +101,7 @@ export function ChatInputForm({
             </Button>
           </div>
           <Button
+            loading={isSending}
             type="submit"
             size="icon"
             className="size-8 rounded-lg shrink-0"
@@ -90,6 +111,11 @@ export function ChatInputForm({
           </Button>
         </div>
       </form>
+      {failed && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          Couldn’t confirm delivery. Check the chat before retrying.
+        </p>
+      )}
     </div>
   );
 }

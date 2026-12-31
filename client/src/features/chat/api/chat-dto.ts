@@ -1,4 +1,4 @@
-import { APIResponse } from "@/types";
+import type { APIResponse } from "@/types";
 
 export interface MessageDTO {
   id: string;
@@ -7,6 +7,11 @@ export interface MessageDTO {
   content: string;
   created_at: string;
   updated_at: string;
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+  };
 }
 
 export interface ChannelMessagesDTO {
@@ -16,3 +21,9 @@ export interface ChannelMessagesDTO {
 }
 
 export type ChannelMessagesResponse = APIResponse<ChannelMessagesDTO>;
+
+export interface SendMessageDTO {
+  content: string;
+}
+
+export type SendMessageResponse = APIResponse<MessageDTO>;

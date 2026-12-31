@@ -20,11 +20,27 @@ func NewMessageRepository() MessageRepository {
 	return &messageRepository{}
 }
 
-func (r *messageRepository) Create(ctx context.Context, db *gorm.DB, message *models.Message) error {
-	if err := db.WithContext(ctx).Create(message).Error; err != nil {
-		return apperr.Internal(err)
-	}
-	return nil
+func (r *messageRepository) Create(
+    ctx context.Context,
+    db *gorm.DB,
+    message *models.Message,
+) error {
+    var user models.User
+
+    if err := db.WithContext(ctx).
+        Select("id", "name", "email", "created_at").
+        First(&user, "id = ?", message.UserID).Error; err != nil {
+        return apperr.Internal(err)
+    }
+
+    if err := db.WithContext(ctx).
+        Create(message).Error; err != nil {
+        return apperr.Internal(err)
+    }
+
+    message.User = &user
+
+    return nil
 }
 
 func (r *messageRepository) GetByChannelID(ctx context.Context, db *gorm.DB, channelID uuid.UUID, before *models.MessageCursor, limit int) ([]models.Message, error) {
